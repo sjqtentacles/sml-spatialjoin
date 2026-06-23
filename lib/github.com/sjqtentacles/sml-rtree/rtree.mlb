@@ -1,0 +1,5 @@
+(* MLB for the sml-rtree library: basis only (dependency-free). Consumers
+ * reference this file to bring `structure RTree` into scope. *)
+$(SML_LIB)/basis/basis.mlb
+rtree.sig
+rtree.sml
