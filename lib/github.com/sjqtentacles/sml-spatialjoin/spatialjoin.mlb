@@ -1,3 +1,4 @@
 $(SML_LIB)/basis/basis.mlb
+../sml-rtree/rtree.mlb
 spatialjoin.sig
 spatialjoin.sml
