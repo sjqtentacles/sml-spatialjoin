@@ -38,6 +38,34 @@ SpatialJoin.joinPointsIndexed pts [square]   (* [[10, 30]] — same, indexed *)
 SpatialJoin.pointsInPoly pts square          (* [10, 30] *)
 ```
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+runs `pointInPoly` on a square and a triangle, takes the square's `bbox`,
+joins a labelled point set against both polygons with `joinPoints` and
+`joinPointsIndexed` to show they agree, and reverse-queries `pointsInPoly`
+(output is byte-identical under MLton and Poly/ML):
+
+```
+Square [(0,0)-(10,0)-(10,10)-(0,10)] and
+triangle [(20,0)-(30,0)-(25,10)]:
+
+pointInPoly:
+  (5.0000,5.0000) in square = true
+  (15.0000,5.0000) in square = false
+  (25.0000,3.0000) in triangle = true
+  (25.0000,3.0000) in square = false
+
+bbox square = {xlo=0.0000, ylo=0.0000, xhi=10.0000, yhi=10.0000}
+
+joinPoints [square, triangle]:
+  naive        = [1,4], [2,5]
+  indexed      = [1,4], [2,5]
+  agree        = true
+
+pointsInPoly square = [1,4]
+```
+
 ## Scope and limitations
 
 - Simple polygons in the plane; the test uses the crossing-number rule. Behavior
