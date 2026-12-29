@@ -22,7 +22,9 @@ sig
   type 'a entry = { id : int, box : box, value : 'a }
 
   exception Empty
-  exception Box of string   (* malformed rectangle: lo > hi on some axis *)
+  (* malformed rectangle (lo > hi on some axis), or a NaN coordinate in a box,
+     point or query. Infinite coordinates are allowed. *)
+  exception Box of string
 
   (* ---- box algebra ---- *)
   val box      : real * real * real * real -> box  (* (xlo,ylo,xhi,yhi), checked *)

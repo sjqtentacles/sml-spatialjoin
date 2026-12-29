@@ -22,7 +22,13 @@ struct
     then { xlo = xlo, ylo = ylo, xhi = xhi, yhi = yhi }
     else raise Box "box: lo must not exceed hi"
 
-  fun point (x : real, y : real) = { xlo = x, ylo = y, xhi = x, yhi = y }
+  fun notNan (what, x, y) =
+    if Real.isNan x orelse Real.isNan y
+    then raise Box (what ^ ": coordinate is NaN") else ()
+
+  fun point (x : real, y : real) =
+    ( notNan ("point", x, y)
+    ; { xlo = x, ylo = y, xhi = x, yhi = y } )
 
   fun area ({ xlo, ylo, xhi, yhi } : box) = (xhi - xlo) * (yhi - ylo)
 
@@ -42,15 +48,47 @@ struct
 
   fun enlargement (a : box, b : box) = area (union (a, b)) - area a
 
+  (* sqrt (dx^2 + dy^2). When the squares would overflow or underflow, both
+     sides are scaled by a power of two first; that is exact, so equal distances
+     still compare equal. *)
+  local
+    fun pow2 0 = 1.0
+      | pow2 n = 2.0 * pow2 (n - 1)
+    val big = pow2 600
+    val small = 1.0 / big
+    fun norm (x, y) = Math.sqrt (x * x + y * y)
+  in
+    fun hypot (dx, dy) =
+      let val m = Real.max (dx, dy)
+      in
+        if m > 1E150 then big * norm (small * dx, small * dy)
+        else if m < 1E~140 then small * norm (big * dx, big * dy)
+        else norm (dx, dy)
+      end
+  end
+
   fun pointDist ((px, py), b : box) =
     let
+      val () = notNan ("pointDist", px, py)
       val dx = if px < #xlo b then #xlo b - px
                else if px > #xhi b then px - #xhi b else 0.0
       val dy = if py < #ylo b then #ylo b - py
                else if py > #yhi b then py - #yhi b else 0.0
     in
-      Math.sqrt (dx * dx + dy * dy)
+      hypot (dx, dy)
     end
+
+  (* Order for heuristic scores. The area of a huge or infinite box can be
+     infinite or NaN, and an enlargement is then inf - inf = NaN, on which
+     Real.compare raises; here NaN sorts last. *)
+  fun compareScore (a : real, b : real) =
+    if a < b then LESS
+    else if a > b then GREATER
+    else
+      case (Real.isNan a, Real.isNan b) of
+        (true, false) => GREATER
+      | (false, true) => LESS
+      | _ => EQUAL
 
   fun unionAll (b :: bs) = List.foldl union b bs
     | unionAll [] = raise Empty
@@ -131,11 +169,11 @@ struct
           val e1 = enlargement (g1mbr, bx k)
           val e2 = enlargement (g2mbr, bx k)
         in
-          case Real.compare (e1, e2) of
+          case compareScore (e1, e2) of
             LESS => true
           | GREATER => false
           | EQUAL =>
-              (case Real.compare (area g1mbr, area g2mbr) of
+              (case compareScore (area g1mbr, area g2mbr) of
                  LESS => true
                | GREATER => false
                | EQUAL => n1 <= n2)
@@ -184,10 +222,10 @@ struct
   fun chooseChild (cs, b) =
     let
       fun better ((e1, a1), (e2, a2)) =
-        case Real.compare (e1, e2) of
+        case compareScore (e1, e2) of
           LESS => true
         | GREATER => false
-        | EQUAL => Real.compare (a1, a2) = LESS
+        | EQUAL => compareScore (a1, a2) = LESS
       fun loop ([], _, _, bestI) = bestI
         | loop ((cb, _) :: rest, i, bestSc, bestI) =
             let val sc = (enlargement (cb, b), area cb)
@@ -368,11 +406,10 @@ struct
       end
     end
 
-  fun nearest (px, py) (tree : 'a rtree) =
-    if #n tree = 0 then NONE
+  fun nearest (p as (px, py)) (tree : 'a rtree) =
+    if (notNan ("nearest", px, py); #n tree = 0) then NONE
     else
       let
-        val p = (px, py)
         (* candidate compare: nearer first, ties -> lower id *)
         fun better ((d1, e1 : 'a entry), (d2, e2)) =
           case Real.compare (d1, d2) of
