@@ -1,11 +1,16 @@
 structure SpatialJoin :> SPATIALJOIN =
 struct
   fun pointInPoly (px,py) poly =
-    let fun winding [] = false
+    let (* x where the edge crosses the line y = py, always worked out from the
+           lower end, so two polygons that share the edge agree on it *)
+        fun crossing ((x1,y1), (x2,y2)) =
+            if y1 < y2 then (x2-x1)*(py-y1)/(y2-y1)+x1
+            else (x1-x2)*(py-y2)/(y1-y2)+x2
+        fun winding [] = false
           | winding [(x1,y1)] = false
           | winding ((x1,y1)::(x2,y2)::rest) =
             let val cond = (y1 <= py andalso py < y2) orelse (y2 <= py andalso py < y1)
-                val hit = cond andalso px < (x2-x1)*(py-y1)/(y2-y1+1E~9)+x1
+                val hit = cond andalso px < crossing ((x1,y1), (x2,y2))
             in if hit then not (winding ((x2,y2)::rest)) else winding ((x2,y2)::rest) end
     in case poly of [] => false | p::rest => winding (p::rest @ [p]) end
 
@@ -30,18 +35,18 @@ struct
 
   (* Build an R-tree over the points (each a degenerate box), then for each
      polygon query its bounding box and keep only candidates that pass the exact
-     point-in-polygon test. Result ids per polygon preserve input order. *)
+     point-in-polygon test. `search` returns hits in insertion order, so the ids
+     per polygon are in input order. *)
   fun joinPointsIndexed points polys =
     let
-      val tree = RTree.fromList (List.map (fn (pt, id) => (RTree.point pt, (pt, id))) points)
-      val indexed =
-        let fun go (_, [], acc) = acc
-              | go (i, (_, id) :: rest, acc) = go (i + 1, rest, (id, i) :: acc)
-        in go (0, points, []) end
-      fun rank id = case List.find (fn (id', _) => id' = id) indexed of
-                        SOME (_, i) => i | NONE => valOf Int.maxInt
+      fun hasNan (x, y) = Real.isNan x orelse Real.isNan y
+      (* a point with a NaN coordinate is inside nothing, and has no box *)
+      val boxed = List.filter (fn (pt, _) => not (hasNan pt)) points
+      val tree = RTree.fromList (List.map (fn (pt, id) => (RTree.point pt, (pt, id))) boxed)
       fun forPoly poly =
-        if null points then []
+        if null boxed orelse null poly then []
+        (* no bounding box to prune with: test every point *)
+        else if List.exists hasNan poly then List.hd (joinPoints boxed [poly])
         else
           let val { xlo, ylo, xhi, yhi } = bbox poly
               val qbox = RTree.box (xlo, ylo, xhi, yhi)
@@ -51,7 +56,7 @@ struct
                     let val (pt, id) = #value e
                     in if pointInPoly pt poly then id :: acc else acc end)
                 [] hits
-          in sortByKey rank inside end
+          in List.rev inside end
     in List.map forPoly polys end
 
   fun pointsInPoly points poly =

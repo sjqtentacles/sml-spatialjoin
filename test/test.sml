@@ -39,4 +39,39 @@ fun run () = let
   val () = checkIntList "ids in polyB" ([20], S.pointsInPoly pts polyB)
   val () = checkIntList "none in empty area"
              ([], S.pointsInPoly pts [(50.0,50.0),(51.0,50.0),(51.0,51.0),(50.0,51.0)])
+
+  val () = section "sloped edges are exact"
+  val () = checkBool "outside a thin triangle"
+             (false, S.pointInPoly (499.9996, 0.0005) [(0.0,0.0),(1000.0,0.0),(1000.0,0.001)])
+  val () = checkBool "inside a thin triangle"
+             (true, S.pointInPoly (500.0004, 0.0005) [(0.0,0.0),(1000.0,0.0),(1000.0,0.001)])
+  (* two triangles that share the edge (0,0)-(1,1) *)
+  val lower = [(0.0,0.0),(1.0,0.0),(1.0,1.0)]
+  val upper = [(0.0,0.0),(1.0,1.0),(0.0,1.0)]
+  val () = checkBool "left of the shared edge: not in lower"
+             (false, S.pointInPoly (0.2499999995, 0.25) lower)
+  val () = checkBool "left of the shared edge: in upper"
+             (true, S.pointInPoly (0.2499999995, 0.25) upper)
+  val () = checkIntList "every point near the shared edge is in exactly one"
+             ([], List.filter
+                    (fn i => let val p = (real i / 97.0, real i / 97.0)
+                             in S.pointInPoly p lower = S.pointInPoly p upper end)
+                    (List.tabulate (97, fn i => i)))
+  val e = 1E~9
+  val () = checkBool "centre of a clockwise square of side 1e-9"
+             (true, S.pointInPoly (e / 2.0, e / 2.0) [(0.0,0.0),(0.0,e),(e,e),(e,0.0)])
+
+  val () = section "joinPointsIndexed matches joinPoints on odd input"
+  fun same name (points, polys, expected) =
+    ( checkIntList (name ^ ": joinPoints") (expected, List.concat (S.joinPoints points polys))
+    ; checkIntList (name ^ ": indexed") (expected, List.concat (S.joinPointsIndexed points polys)) )
+  val dups = [((1.0,1.0), 7), ((1.2,1.0), 8), ((1.4,1.0), 7)]
+  val () = same "repeated ids" (dups, [poly], [7,8,7])
+  val () = same "empty polygon" (dups, [[], poly], [7,8,7])
+  val () = checkInt "empty polygon has a result" (2, List.length (S.joinPointsIndexed dups [[], poly]))
+  val nan = 0.0 / 0.0
+  val () = same "all-NaN polygon" (dups, [[(nan,nan),(nan,nan),(nan,nan)]], [])
+  val () = same "NaN point" (((nan,1.0), 1) :: ((1.0,nan), 2) :: dups, [poly], [7,8,7])
+  val () = same "polygon with one NaN vertex"
+             ([((~50.0,1.0), 1), ((1.0,0.5), 2)], [[(0.0,0.0),(2.0,0.0),(2.0,2.0),(0.0,nan)]], [1,2])
 in Harness.run () end end
