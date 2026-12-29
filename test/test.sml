@@ -74,4 +74,11 @@ fun run () = let
   val () = same "NaN point" (((nan,1.0), 1) :: ((1.0,nan), 2) :: dups, [poly], [7,8,7])
   val () = same "polygon with one NaN vertex"
              ([((~50.0,1.0), 1), ((1.0,0.5), 2)], [[(0.0,0.0),(2.0,0.0),(2.0,2.0),(0.0,nan)]], [1,2])
+  val () = same "edge that rounds past its end"
+             ([((~1E~18,0.0), 1)], [[(~1E~17,0.0),(~1.0,~1.0),(~1E~17,1E~17)]], [])
+  val inf = 1.0 / 0.0
+  val () = checkBool "infinite polygon: indexed = joinPoints"
+             (true, let val pts = [((~1.0,1.0), 1), ((1.0,1.0), 2), ((1.0,5.0), 3)]
+                        val polys = [[(0.0,0.0),(inf,0.0),(inf,2.0),(0.0,2.0)]]
+                    in S.joinPointsIndexed pts polys = S.joinPoints pts polys end)
 in Harness.run () end end
